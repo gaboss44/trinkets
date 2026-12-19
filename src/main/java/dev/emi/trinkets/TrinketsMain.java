@@ -17,6 +17,7 @@ import net.minecraft.registry.Registry;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.TypedActionResult;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -60,10 +61,10 @@ public class TrinketsMain implements ModInitializer, EntityComponentInitializer 
 			Trinket trinket = TrinketsApi.getTrinket(stack.getItem());
 			if (trinket.canEquipFromUse(stack, player)) {
 				if (TrinketItem.equipItem(player, stack)) {
-					return ActionResult.SUCCESS;
+					return TypedActionResult.success(stack);
 				}
 			}
-			return ActionResult.PASS;
+			return TypedActionResult.pass(stack);
 		});
 		Registry.register(Registries.DATA_COMPONENT_TYPE, Identifier.of(MOD_ID, "attribute_modifiers"), TrinketsAttributeModifiersComponent.TYPE);
 		PayloadTypeRegistry.playS2C().register(TrinketsNetwork.BREAK, BreakPayload.CODEC);
@@ -71,7 +72,7 @@ public class TrinketsMain implements ModInitializer, EntityComponentInitializer 
 		PayloadTypeRegistry.playS2C().register(TrinketsNetwork.SYNC_SLOTS, SyncSlotsPayload.CODEC);
 		CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) ->
 			dispatcher.register(literal("trinkets")
-				.requires(CommandManager.requirePermissionLevel(CommandManager.GAMEMASTERS_CHECK))
+				.requires(source -> source.hasPermissionLevel(2))
 				.then(
 					literal("set")
 					.then(

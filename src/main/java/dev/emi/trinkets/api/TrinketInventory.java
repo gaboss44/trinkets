@@ -182,7 +182,7 @@ public class TrinketInventory implements Inventory {
 						newStacks.set(i, stack);
 					} else {
 						if (entity.getEntityWorld() instanceof ServerWorld serverWorld) {
-							entity.dropStack(serverWorld, stack);
+							entity.dropStack(stack);
 						}
 					}
 				}

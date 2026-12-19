@@ -113,26 +113,14 @@ public abstract class CreativeInventoryScreenMixin extends HandledScreen<Creativ
 	@Override
 	public void trinkets$renderCreative(DrawContext context, int mouseX, int mouseY, float deltaTicks) {
 		if (selectedTab.getType() == ItemGroup.Type.INVENTORY) {
-			context.getMatrices().pushMatrix();
-			context.getMatrices().translate(this.x, this.y);
 			TrinketScreenManager.drawActiveGroup(context);
-
-			for (Slot slot : this.handler.slots) {
-				if (slot instanceof TrinketSlot trinketSlot && trinketSlot.renderAfterRegularSlots() && slot.isEnabled()) {
-					this.drawSlot(context, slot, mouseX, mouseY);
-					if (slot == this.focusedSlot && slot.canBeHighlighted()) {
-						context.drawGuiTexture(RenderPipelines.GUI_TEXTURED, SLOT_HIGHLIGHT_FRONT_TEXTURE, this.focusedSlot.x - 4, this.focusedSlot.y - 4, 24, 24);
-					}
-				}
-			}
-			context.getMatrices().popMatrix();
 		}
 	}
 
 	@Inject(at = @At("HEAD"), method = "isClickOutsideBounds", cancellable = true)
-	private void isClickOutsideBounds(double mouseX, double mouseY, int left, int top, CallbackInfoReturnable<Boolean> info) {
+	private void isClickOutsideBounds(double mouseX, double mouseY, int left, int top, int button, CallbackInfoReturnable<Boolean> cir) {
 		if (selectedTab.getType() == ItemGroup.Type.INVENTORY && TrinketScreenManager.isClickInsideTrinketBounds(mouseX, mouseY)) {
-			info.setReturnValue(false);
+			cir.setReturnValue(false);
 		}
 	}
 

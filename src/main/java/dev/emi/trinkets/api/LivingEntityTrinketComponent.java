@@ -20,11 +20,9 @@ import dev.emi.trinkets.TrinketPlayerScreenHandler;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.world.ServerWorld;
-import net.minecraft.storage.NbtWriteView;
-import net.minecraft.storage.ReadView;
-import net.minecraft.storage.WriteView;
 import net.minecraft.util.ErrorReporter;
 import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
 import net.minecraft.entity.LivingEntity;
@@ -93,7 +91,7 @@ public class LivingEntityTrinketComponent implements TrinketComponent, AutoSynce
 								if (this.entity instanceof PlayerEntity player) {
 									player.getInventory().offerOrDrop(stack);
 								} else if (this.entity.getEntityWorld() instanceof ServerWorld serverWorld) {
-									this.entity.dropStack(serverWorld, stack);
+									this.entity.dropStack(stack);
 								}
 							}
 						}
@@ -197,45 +195,46 @@ public class LivingEntityTrinketComponent implements TrinketComponent, AutoSynce
 	}
 
 	@Override
-	public void readData(ReadView view) {
-		Optional<TrinketSaveData> optional = view.read(TrinketSaveData.MAP_CODEC);
+	public void readFromNbt(NbtCompound tag, RegistryWrapper.WrapperLookup lookup) {
 		DefaultedList<ItemStack> dropped = DefaultedList.of();
-		if (optional.isPresent()) {
-			TrinketSaveData data = optional.orElseThrow();
-			for (String groupKey : data.data().keySet()) {
-				Map<String, TrinketSaveData.InventoryData> groupTag = data.data().get(groupKey);
-				if (groupTag != null) {
-					Map<String, TrinketInventory> groupSlots = this.inventory.get(groupKey);
-					if (groupSlots != null) {
-						for (String slotKey : groupTag.keySet()) {
-							TrinketSaveData.InventoryData slotTag = groupTag.get(slotKey);
-							TrinketInventory inv = groupSlots.get(slotKey);
+		for (String groupKey : tag.getKeys()) {
+			NbtCompound groupTag = tag.getCompound(groupKey);
+			if (groupTag != null) {
+				Map<String, TrinketInventory> groupSlots = this.inventory.get(groupKey);
+				if (groupSlots != null) {
+					for (String slotKey : groupTag.getKeys()) {
+						NbtCompound slotTag = groupTag.getCompound(slotKey);
+						NbtList list = slotTag.getList("Items", NbtElement.COMPOUND_TYPE);
+						TrinketInventory inv = groupSlots.get(slotKey);
 
-							if (inv != null) {
-								inv.fromMetadata(slotTag.metadata());
-							}
+						if (inv != null) {
+							inv.fromMetadata(slotTag.metadata());
+						}
 
-							for (int i = 0; i < slotTag.items().size(); i++) {
-								ItemStack stack = slotTag.items().get(i);
-								if (inv != null && i < inv.size()) {
-									inv.setStack(i, stack);
-								} else {
-									dropped.add(stack);
-								}
+						for (int i = 0; i < list.size(); i++) {
+							NbtCompound c = list.getCompound(i);
+							ItemStack stack = ItemStack.fromNbtOrEmpty(lookup, c);
+							if (inv != null && i < inv.size()) {
+								inv.setStack(i, stack);
+							} else {
+								dropped.add(stack);
 							}
 						}
-					} else {
-						for (String slotKey : groupTag.keySet()) {
-							dropped.addAll(groupTag.get(slotKey).items());
+					}
+				} else {
+					for (String slotKey : groupTag.getKeys()) {
+						NbtCompound slotTag = groupTag.getCompound(slotKey);
+						NbtList list = slotTag.getList("Items", NbtElement.COMPOUND_TYPE);
+						for (int i = 0; i < list.size(); i++) {
+							NbtCompound c = list.getCompound(i);
+							dropped.add(ItemStack.fromNbtOrEmpty(lookup, c));
 						}
 					}
 				}
 			}
 		}
-		if (this.entity.getEntityWorld() instanceof ServerWorld serverWorld) {
-			for (ItemStack itemStack : dropped) {
-				this.entity.dropStack(serverWorld, itemStack);
-			}
+		for (ItemStack itemStack : dropped) {
+			this.entity.dropStack(itemStack);
 		}
 		Multimap<String, EntityAttributeModifier> slotMap = HashMultimap.create();
 		this.forEach((ref, stack) -> {

@@ -1,9 +1,10 @@
 package dev.emi.trinkets.mixin;
 
-import dev.emi.trinkets.mixin.accessor.RecipeBookScreenAccessor;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ingame.RecipeBookScreen;
+import net.minecraft.client.gui.screen.ingame.AbstractInventoryScreen;
+import net.minecraft.client.gui.screen.recipebook.RecipeBookWidget;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -25,9 +26,11 @@ import net.minecraft.screen.slot.Slot;
  * @author Emi
  */
 @Mixin(InventoryScreen.class)
-public abstract class InventoryScreenMixin extends RecipeBookScreen<PlayerScreenHandler> implements RecipeBookProvider, TrinketScreen {
+public abstract class InventoryScreenMixin extends AbstractInventoryScreen<PlayerScreenHandler> implements RecipeBookProvider, TrinketScreen {
+	@Shadow public abstract RecipeBookWidget getRecipeBookWidget();
+
 	private InventoryScreenMixin() {
-		super(null, null, null, null);
+		super(null, null, null);
 	}
 
 	@Inject(at = @At("HEAD"), method = "init")
@@ -81,6 +84,6 @@ public abstract class InventoryScreenMixin extends RecipeBookScreen<PlayerScreen
 
 	@Override
 	public boolean trinkets$isRecipeBookOpen() {
-		return ((RecipeBookScreenAccessor) this).getRecipeBook().isOpen();
+		return this.getRecipeBookWidget().isOpen();
 	}
 }
