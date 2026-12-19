@@ -1,0 +1,102 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap'
+}
+
+def target = project(":fabric-versions").targetMatrix[project.name]
+
+base {
+    archivesName = "${rootProject.archives_base_name}-${project.name}"
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${target.minecraft}"
+
+    mappings "net.fabricmc:yarn:${target.yarn}:v2"
+
+    /*
+     * Cardinal Components API
+     */
+    modApi include(
+            "org.ladysnake.cardinal-components-api:cardinal-components-base:${target.cca}"
+    )
+
+    modApi include(
+            "org.ladysnake.cardinal-components-api:cardinal-components-entity:${target.cca}"
+    )
+
+    /*
+     * Optional dependencies.
+     */
+    if (target.rei) {
+        modCompileOnly(
+                "me.shedaniel:RoughlyEnoughItems-api-fabric:${target.rei}"
+        ) {
+            exclude group: 'net.fabricmc.fabric-api'
+        }
+
+        modCompileOnly(
+                "me.shedaniel:RoughlyEnoughItems-default-plugin-fabric:${target.rei}"
+        ) {
+            exclude group: 'net.fabricmc.fabric-api'
+        }
+    }
+
+    if (target.cloth) {
+        modCompileOnly(
+                "me.shedaniel.cloth:cloth-config-fabric:${target.cloth}"
+        ) {
+            exclude group: 'net.fabricmc.fabric-api'
+        }
+    }
+
+    if (target.emi) {
+        modCompileOnly(
+                "dev.emi:emi-fabric:${target.emi}:api"
+        ) {
+            exclude group: 'net.fabricmc.fabric-api'
+        }
+    }
+}
+
+/*
+ * Grouping of common and specific code in the development environment.
+ */
+loom {
+    accessWidenerPath = file(
+            "src/main/resources/trinkets.accesswidener"
+    )
+
+    mixin {
+        defaultRefmapName =
+                "trinkets-${project.name}-refmap.json"
+    }
+
+    mods {
+        "trinkets" {
+            sourceSet sourceSets.main
+            sourceSet("main", ":fabric-common")
+        }
+    }
+
+    runs {
+        testmodClient {
+            client()
+            name = "Trinkets Testmod - ${target.minecraft}"
+            source sourceSets.testmod
+        }
+    }
+}
+
+/*
+ * Testmod
+ */
+sourceSets {
+    testmod {
+        compileClasspath += main.compileClasspath
+        runtimeClasspath += main.runtimeClasspath
+    }
+}
+
+dependencies {
+    testmodImplementation sourceSets.main.output
+}

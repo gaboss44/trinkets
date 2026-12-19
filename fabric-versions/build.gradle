@@ -1,0 +1,136 @@
+plugins {
+    id 'base'
+}
+
+/*
+ * Eng: Central version matrix.
+ * Values come from gradle.properties.
+ * Each child module gets its configuration from here.
+ */
+ext.targetMatrix = [
+        mc_1_21_1: [
+                minecraft : rootProject.property("mc_1_21_1"),
+                yarn      : rootProject.property("yarn_1_21_1"),
+                fabricApi : rootProject.property("fabric_api_1_21_1"),
+                cca       : rootProject.property("cca_1_21_1"),
+
+                rei       : rootProject.findProperty("rei_1_21_1"),
+                cloth     : rootProject.findProperty("cloth_config_1_21_1"),
+                emi       : rootProject.findProperty("emi_1_21_1"),
+
+                java      : 21,
+                remapped  : true
+        ],
+
+        mc_1_21_11: [
+                minecraft : rootProject.property("mc_1_21_11"),
+                yarn      : rootProject.property("yarn_1_21_11"),
+                fabricApi : rootProject.property("fabric_api_1_21_11"),
+                cca       : rootProject.property("cca_1_21_11"),
+
+                rei       : rootProject.findProperty("rei_1_21_11"),
+                cloth     : rootProject.findProperty("cloth_config_1_21_11"),
+                emi       : rootProject.findProperty("emi_1_21_11"),
+
+                java      : 21,
+                remapped  : true
+        ],
+
+        mc_26_1: [
+                minecraft : rootProject.property("mc_26_1"),
+                fabricApi : rootProject.property("fabric_api_26_1"),
+                cca       : rootProject.property("cca_26_1"),
+
+                rei       : rootProject.findProperty("rei_26_1"),
+                cloth     : rootProject.findProperty("cloth_config_26_1"),
+                emi       : rootProject.findProperty("emi_26_1"),
+
+                java      : 25,
+                remapped  : false
+        ]
+]
+
+/*
+ * Shared configuration for all child projects.
+ */
+subprojects { child ->
+
+    def target = targetMatrix[child.name]
+
+    if (target == null) {
+        throw new GradleException(
+                "No entry in targetMatrix for ${child.path}"
+        )
+    }
+
+    child.group = rootProject.maven_group
+    child.version = rootProject.mod_version
+
+    /*
+     * Java toolchain and common dependencies.
+     */
+    child.plugins.withId("java") {
+
+        child.extensions.configure(JavaPluginExtension) {
+            toolchain {
+                languageVersion =
+                        JavaLanguageVersion.of(target.java)
+            }
+
+            withSourcesJar()
+        }
+
+        child.tasks.withType(JavaCompile).configureEach {
+            options.encoding = "UTF-8"
+            options.release = target.java
+        }
+
+        child.dependencies.add(
+                "implementation",
+                rootProject.project(":fabric-common")
+        )
+    }
+
+    /*
+     * Common dependencies for Loom with remapping.
+     */
+    child.plugins.withId("net.fabricmc.fabric-loom-remap") {
+
+        child.dependencies.add(
+                "modImplementation",
+                "net.fabricmc:fabric-loader:${rootProject.loader_version}"
+        )
+
+        child.dependencies.add(
+                "modImplementation",
+                "net.fabricmc.fabric-api:fabric-api:${target.fabricApi}"
+        )
+    }
+
+    /*
+     * Common dependencies for Loom without remapping.
+     */
+    child.plugins.withId("net.fabricmc.fabric-loom") {
+
+        child.dependencies.add(
+                "implementation",
+                "net.fabricmc:fabric-loader:${rootProject.loader_version}"
+        )
+
+        child.dependencies.add(
+                "implementation",
+                "net.fabricmc.fabric-api:fabric-api:${target.fabricApi}"
+        )
+    }
+}
+
+/*
+ * Build of all child modules.
+ */
+tasks.named("build") {
+    dependsOn(
+            subprojects.collect {
+                "${it.path}:build"
+            }
+    )
+}
