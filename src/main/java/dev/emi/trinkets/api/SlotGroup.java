@@ -53,17 +53,18 @@ public final class SlotGroup {
 	}
 
 	public static SlotGroup read(NbtCompound data) {
-		NbtCompound groupData = data.getCompoundOrEmpty("GroupData");
-		String name = groupData.getString("Name", "");
-		int slotId = groupData.getInt("SlotId", 0);
-		int order = groupData.getInt("Order", 0);
-		NbtCompound typesTag = groupData.getCompoundOrEmpty("SlotTypes");
+		// Keep malformed or incomplete saved data from crashing component loading.
+		NbtCompound groupData = data.get("GroupData") instanceof NbtCompound compound
+				? compound : new NbtCompound();
+		String name = groupData.getString("Name");
+		int slotId = groupData.getInt("SlotId");
+		int order = groupData.getInt("Order");
+		NbtCompound typesTag = groupData.get("SlotTypes") instanceof NbtCompound compound
+				? compound : new NbtCompound();
 		Builder builder = new Builder(name, slotId, order);
 
 		for (String id : typesTag.getKeys()) {
-			NbtCompound tag = (NbtCompound) typesTag.get(id);
-
-			if (tag != null) {
+			if (typesTag.get(id) instanceof NbtCompound tag) {
 				builder.addSlot(id, SlotType.read(tag));
 			}
 		}

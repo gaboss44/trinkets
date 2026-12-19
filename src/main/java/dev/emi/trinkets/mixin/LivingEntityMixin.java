@@ -10,12 +10,13 @@ import com.google.common.collect.Multimap;
 import com.google.common.collect.Sets;
 
 import dev.emi.trinkets.TrinketModifiers;
+import dev.emi.trinkets.api.SlotAttributes;
 import dev.emi.trinkets.api.SlotReference;
 import dev.emi.trinkets.api.SlotType;
+import dev.emi.trinkets.api.Trinket;
 import dev.emi.trinkets.api.TrinketComponent;
 import dev.emi.trinkets.api.TrinketInventory;
 import dev.emi.trinkets.api.TrinketsApi;
-import dev.emi.trinkets.api.TrinketSaveData;
 import dev.emi.trinkets.api.event.TrinketEquipCallback;
 import dev.emi.trinkets.api.event.TrinketUnequipCallback;
 import dev.emi.trinkets.payload.SyncInventoryPayload;
@@ -23,7 +24,7 @@ import net.minecraft.component.EnchantmentEffectComponentTypes;
 import net.minecraft.entity.attribute.EntityAttributeInstance;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.registry.tag.ItemTags;
-import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.Pair;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -49,8 +50,10 @@ import net.minecraft.entity.attribute.EntityAttribute;
 import net.minecraft.entity.attribute.EntityAttributeModifier;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.world.rule.GameRules;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.world.GameRules;
 import net.minecraft.world.World;
 
 /**
@@ -84,10 +87,10 @@ public abstract class LivingEntityMixin extends Entity {
 	}
 
 	@Inject(at = @At("TAIL"), method = "dropInventory")
-	private void dropInventory(ServerWorld world, CallbackInfo info) {
+	private void dropInventory(CallbackInfo info) {
 		LivingEntity entity = (LivingEntity) (Object) this;
 
-		boolean keepInv = world.getGameRules().getValue(GameRules.KEEP_INVENTORY);
+		boolean keepInv = entity.getWorld().getGameRules().getBoolean(GameRules.KEEP_INVENTORY);
 		TrinketsApi.getTrinketComponent(entity).ifPresent(trinkets -> trinkets.forEach((ref, stack) -> {
 			if (stack.isEmpty()) {
 				return;
@@ -133,8 +136,8 @@ public abstract class LivingEntityMixin extends Entity {
 		// Mimic player drop behavior for only players
 		if (((Entity) this) instanceof PlayerEntity player) {
 			ItemEntity entity = player.dropItem(stack, true, false);
-		} else if (this.getEntityWorld() instanceof ServerWorld serverWorld) {
-			ItemEntity entity = dropStack(serverWorld, stack);
+		} else {
+			ItemEntity entity = dropStack(stack);
 		}
 	}
 
@@ -163,8 +166,8 @@ public abstract class LivingEntityMixin extends Entity {
 					TrinketsApi.getTrinket(newStack.getItem()).onEquip(newStack, ref, entity);
 					TrinketEquipCallback.EVENT.invoker().onEquip(newStack, ref, entity);
 
-					World world = this.getEntityWorld();
-					if (!world.isClient()) {
+					World world = this.getWorld();
+					if (!world.isClient) {
 						contentUpdates.put(newRef, newStackCopy);
 
 						if (!oldStack.isEmpty()) {
@@ -227,15 +230,15 @@ public abstract class LivingEntityMixin extends Entity {
 				}
 			});
 
-			World world = this.getEntityWorld();
-			if (!world.isClient()) {
+			World world = this.getWorld();
+			if (!world.isClient) {
 				Set<TrinketInventory> inventoriesToSend = trinkets.getTrackingUpdates();
 
 				if (!contentUpdates.isEmpty() || !inventoriesToSend.isEmpty()) {
-                    Map<String, TrinketSaveData.Metadata> map = new HashMap<>();
+                    Map<String, NbtCompound> map = new HashMap<>();
 
 					for (TrinketInventory trinketInventory : inventoriesToSend) {
-						map.put(trinketInventory.getSlotType().getId(), trinketInventory.getSyncMetadata());
+						map.put(trinketInventory.getSlotType().getId(), trinketInventory.getSyncTag());
 					}
                     SyncInventoryPayload packet = new SyncInventoryPayload(this.getId(), contentUpdates, map);
 

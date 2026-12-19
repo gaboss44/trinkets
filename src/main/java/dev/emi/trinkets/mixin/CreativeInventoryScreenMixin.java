@@ -1,8 +1,6 @@
 package dev.emi.trinkets.mixin;
 
-import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.util.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -24,6 +22,7 @@ import dev.emi.trinkets.TrinketSlot;
 import dev.emi.trinkets.TrinketsClient;
 import dev.emi.trinkets.api.SlotGroup;
 import dev.emi.trinkets.api.TrinketsApi;
+import net.minecraft.client.gui.screen.ingame.AbstractInventoryScreen;
 import net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen;
 import net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen.CreativeScreenHandler;
 import net.minecraft.client.util.math.Rect2i;
@@ -33,14 +32,13 @@ import net.minecraft.screen.slot.Slot;
 import net.minecraft.util.collection.DefaultedList;
 
 /**
- * Delegates drawing and slot group selection logic
- * 
- * @author Emi
+ * Delegates drawing and slot group selection logic.
  */
 @Mixin(CreativeInventoryScreen.class)
-public abstract class CreativeInventoryScreenMixin extends HandledScreen<CreativeScreenHandler> implements TrinketScreen, CreativeTrinketScreen {
+public abstract class CreativeInventoryScreenMixin extends AbstractInventoryScreen<CreativeScreenHandler> implements TrinketScreen, CreativeTrinketScreen {
 	@Unique
 	private static final Identifier SLOT_HIGHLIGHT_FRONT_TEXTURE = Identifier.ofVanilla("container/slot_highlight_front");
+
 	@Shadow
 	private static ItemGroup selectedTab;
 	@Shadow
@@ -56,27 +54,27 @@ public abstract class CreativeInventoryScreenMixin extends HandledScreen<Creativ
 	}
 
 	@Inject(at = @At("HEAD"), method = "setSelectedTab")
-	private void setSelectedTab(ItemGroup g, CallbackInfo info) {
-		if (g.getType() != ItemGroup.Type.INVENTORY) {
+	private void setSelectedTab(ItemGroup group, CallbackInfo info) {
+		if (group.getType() != ItemGroup.Type.INVENTORY) {
 			TrinketScreenManager.removeSelections();
 		}
 	}
 
 	@Inject(at = @At(value = "INVOKE", target = "net/minecraft/screen/slot/Slot.<init>(Lnet/minecraft/inventory/Inventory;III)V"), method = "setSelectedTab")
-	private void addCreativeTrinketSlots(ItemGroup g, CallbackInfo info) {
+	private void addCreativeTrinketSlots(ItemGroup group, CallbackInfo info) {
 		TrinketPlayerScreenHandler handler = trinkets$getHandler();
 		for (int i = handler.trinkets$getTrinketSlotStart(); i < handler.trinkets$getTrinketSlotEnd(); i++) {
 			Slot slot = this.client.player.playerScreenHandler.slots.get(i);
-			if (slot instanceof SurvivalTrinketSlot ts) {
-				SlotGroup group = TrinketsApi.getPlayerSlots(this.client.player).get(ts.getType().getGroup());
-				Rect2i rect = trinkets$getGroupRect(group);
-				Point pos = trinkets$getHandler().trinkets$getGroupPos(group);
+			if (slot instanceof SurvivalTrinketSlot survivalSlot) {
+				SlotGroup slotGroup = TrinketsApi.getPlayerSlots(this.client.player).get(survivalSlot.getType().getGroup());
+				Rect2i rect = trinkets$getGroupRect(slotGroup);
+				Point pos = handler.trinkets$getGroupPos(slotGroup);
 				if (pos == null) {
 					return;
 				}
-				int xOff = rect.getX() + 1 - pos.x();
-				int yOff = rect.getY() + 1 - pos.y();
-				((CreativeScreenHandler) this.handler).slots.add(new CreativeTrinketSlot(ts, ts.getIndex(), ts.x + xOff, ts.y + yOff));
+				int xOffset = rect.getX() + 1 - pos.x();
+				int yOffset = rect.getY() + 1 - pos.y();
+				((CreativeScreenHandler) this.handler).slots.add(new CreativeTrinketSlot(survivalSlot, survivalSlot.getIndex(), survivalSlot.x + xOffset, survivalSlot.y + yOffset));
 			}
 		}
 	}
@@ -112,25 +110,24 @@ public abstract class CreativeInventoryScreenMixin extends HandledScreen<Creativ
 
 	@Override
 	public void trinkets$renderCreative(DrawContext context, int mouseX, int mouseY, float deltaTicks) {
-		if (selectedTab.getType() == ItemGroup.Type.INVENTORY) {
-			context.getMatrices().pushMatrix();
-			context.getMatrices().translate(this.x, this.y);
-			TrinketScreenManager.drawActiveGroup(context);
+		if (selectedTab.getType() != ItemGroup.Type.INVENTORY) {
+			return;
+		}
 
-			for (Slot slot : this.handler.slots) {
-				if (slot instanceof TrinketSlot trinketSlot && trinketSlot.renderAfterRegularSlots() && slot.isEnabled()) {
-					this.drawSlot(context, slot, mouseX, mouseY);
-					if (slot == this.focusedSlot && slot.canBeHighlighted()) {
-						context.drawGuiTexture(RenderPipelines.GUI_TEXTURED, SLOT_HIGHLIGHT_FRONT_TEXTURE, this.focusedSlot.x - 4, this.focusedSlot.y - 4, 24, 24);
-					}
+		TrinketScreenManager.drawActiveGroup(context);
+
+		for (Slot slot : this.handler.slots) {
+			if (slot instanceof TrinketSlot trinketSlot && trinketSlot.renderAfterRegularSlots() && slot.isEnabled()) {
+				this.drawSlot(context, slot);
+				if (slot == this.focusedSlot && slot.canBeHighlighted()) {
+					context.drawGuiTexture(SLOT_HIGHLIGHT_FRONT_TEXTURE, slot.x - 4, slot.y - 4, 24, 24);
 				}
 			}
-			context.getMatrices().popMatrix();
 		}
 	}
 
 	@Inject(at = @At("HEAD"), method = "isClickOutsideBounds", cancellable = true)
-	private void isClickOutsideBounds(double mouseX, double mouseY, int left, int top, CallbackInfoReturnable<Boolean> info) {
+	private void isClickOutsideBounds(double mouseX, double mouseY, int left, int top, int button, CallbackInfoReturnable<Boolean> info) {
 		if (selectedTab.getType() == ItemGroup.Type.INVENTORY && TrinketScreenManager.isClickInsideTrinketBounds(mouseX, mouseY)) {
 			info.setReturnValue(false);
 		}
@@ -142,7 +139,7 @@ public abstract class CreativeInventoryScreenMixin extends HandledScreen<Creativ
 			info.setReturnValue(false);
 		}
 	}
-	
+
 	@Inject(at = @At("HEAD"), method = "renderTabTooltipIfHovered", cancellable = true)
 	private void renderTabTooltipIfHovered(DrawContext context, ItemGroup group, int mouseX, int mouseY, CallbackInfoReturnable<Boolean> info) {
 		if (TrinketsClient.activeGroup != null) {
@@ -157,10 +154,9 @@ public abstract class CreativeInventoryScreenMixin extends HandledScreen<Creativ
 
 	@Override
 	public Rect2i trinkets$getGroupRect(SlotGroup group) {
-		int groupNum = trinkets$getHandler().trinkets$getGroupNum(group);
-		if (groupNum <= 3) {
-			// Look what else do you want me to do
-			return switch (groupNum) {
+		int groupNumber = trinkets$getHandler().trinkets$getGroupNum(group);
+		if (groupNumber <= 3) {
+			return switch (groupNumber) {
 				case 1 -> new Rect2i(15, 19, 17, 17);
 				case 2 -> new Rect2i(126, 19, 17, 17);
 				case 3 -> new Rect2i(145, 19, 17, 17);

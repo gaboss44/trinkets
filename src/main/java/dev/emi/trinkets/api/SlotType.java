@@ -5,6 +5,7 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.nbt.NbtString;
+import net.minecraft.nbt.NbtString;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
@@ -110,37 +111,46 @@ public class SlotType {
 	}
 
 	public static SlotType read(NbtCompound data) {
-		NbtCompound slotData = data.getCompoundOrEmpty("SlotData");
-		String group = slotData.getString("Group", "");
-		String name = slotData.getString("Name", "");
-		int order = slotData.getInt("Order", 0);
-		int amount = slotData.getInt("Amount", 0);
-		Identifier icon = Identifier.of(slotData.getString("Icon", ""));
-		NbtList quickMoveList = slotData.getListOrEmpty("QuickMovePredicates");
+		// Use the 1.21.1 NBT accessors, while retaining the defensive parsing
+		// added by the newer branch.
+		NbtCompound slotData = data.get("SlotData") instanceof NbtCompound compound
+				? compound : new NbtCompound();
+		String group = slotData.getString("Group");
+		String name = slotData.getString("Name");
+		int order = slotData.getInt("Order");
+		int amount = slotData.getInt("Amount");
+		Identifier icon = Identifier.tryParse(slotData.getString("Icon"));
+		if (icon == null) {
+			icon = Identifier.ofVanilla("missingno");
+		}
+		NbtList quickMoveList = slotData.getList("QuickMovePredicates", NbtElement.STRING_TYPE);
 		Set<Identifier> quickMovePredicates = new HashSet<>();
 
 		for (NbtElement tag : quickMoveList) {
 			if (tag instanceof NbtString string) {
-				quickMovePredicates.add(Identifier.of(string.value()));
+				Identifier predicate = Identifier.tryParse(string.asString());
+				if (predicate != null) quickMovePredicates.add(predicate);
 			}
 		}
-		NbtList validatorList = slotData.getListOrEmpty("ValidatorPredicates");
+		NbtList validatorList = slotData.getList("ValidatorPredicates", NbtElement.STRING_TYPE);
 		Set<Identifier> validatorPredicates = new HashSet<>();
 
 		for (NbtElement tag : validatorList) {
 			if (tag instanceof NbtString string) {
-				validatorPredicates.add(Identifier.of(string.value()));
+				Identifier predicate = Identifier.tryParse(string.asString());
+				if (predicate != null) validatorPredicates.add(predicate);
 			}
 		}
-		NbtList tooltipList = slotData.getListOrEmpty("TooltipPredicates");
+		NbtList tooltipList = slotData.getList("TooltipPredicates", NbtElement.STRING_TYPE);
 		Set<Identifier> tooltipPredicates = new HashSet<>();
 
 		for (NbtElement tag : tooltipList) {
 			if (tag instanceof NbtString string) {
-				tooltipPredicates.add(Identifier.of(string.value()));
+				Identifier predicate = Identifier.tryParse(string.asString());
+				if (predicate != null) tooltipPredicates.add(predicate);
 			}
 		}
-		String dropRuleName = slotData.getString("DropRule", "");
+		String dropRuleName = slotData.getString("DropRule");
 		DropRule dropRule = DropRule.DEFAULT;
 
 		if (TrinketEnums.DropRule.has(dropRuleName)) {

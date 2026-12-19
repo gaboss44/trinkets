@@ -4,18 +4,12 @@ import dev.emi.trinkets.api.SlotReference;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.command.OrderedRenderCommandQueue;
 import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.LivingEntityRenderer;
 import net.minecraft.client.render.entity.model.BipedEntityModel;
 import net.minecraft.client.render.entity.model.EntityModel;
-import net.minecraft.client.render.entity.model.ModelWithHead;
 import net.minecraft.client.render.entity.model.PlayerEntityModel;
-import net.minecraft.client.render.entity.state.BipedEntityRenderState;
-import net.minecraft.client.render.entity.state.EntityRenderState;
-import net.minecraft.client.render.entity.state.LivingEntityRenderState;
 import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.EntityPose;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.RotationAxis;
@@ -29,44 +23,51 @@ public interface TrinketRenderer {
 	 * @param slotReference The exact slot for the item being rendered
 	 * @param contextModel The model this Trinket is being rendered on
 	 */
-	void render(ItemStack stack, SlotReference slotReference, EntityModel<? extends LivingEntityRenderState> contextModel,
-				MatrixStack matrices, OrderedRenderCommandQueue vertexConsumers, int light, LivingEntityRenderState state,
-				float limbAngle, float limbDistance);
+	void render(ItemStack stack, SlotReference slotReference, EntityModel<? extends LivingEntity> contextModel,
+				MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, LivingEntity entity,
+				float limbAngle, float limbDistance, float tickDelta, float animationProgress, float headYaw,
+				float headPitch);
 
 	/**
 	 * Rotates the rendering for the models based on the entity's poses and movements. This will do
 	 * nothing if the entity render object does not implement {@link LivingEntityRenderer} or if the
 	 * model does not implement {@link BipedEntityModel}).
 	 *
-	 * @param entityModel The model of wearer of the trinket
+	 * @param entity The wearer of the trinket
 	 * @param model The model to align to the body movement
 	 */
 	@SuppressWarnings("unchecked")
-	static void followBodyRotations(final EntityModel<? extends LivingEntityRenderState> entityModel, final BipedEntityModel<?> model) {
-		if (entityModel instanceof BipedEntityModel<?> bipedModel) {
-			//noinspection rawtypes
-			model.head.setTransform(bipedModel.head.getTransform());
-			model.body.setTransform(bipedModel.body.getTransform());
-			model.leftArm.setTransform(bipedModel.leftArm.getTransform());
-			model.rightArm.setTransform(bipedModel.rightArm.getTransform());
-			model.leftLeg.setTransform(bipedModel.leftLeg.getTransform());
-			model.rightLeg.setTransform(bipedModel.rightLeg.getTransform());
+	static void followBodyRotations(final LivingEntity entity, final BipedEntityModel<LivingEntity> model) {
+
+		EntityRenderer<? super LivingEntity> render = MinecraftClient.getInstance()
+				.getEntityRenderDispatcher().getRenderer(entity);
+
+		if (render instanceof LivingEntityRenderer) {
+			//noinspection unchecked
+			LivingEntityRenderer<LivingEntity, EntityModel<LivingEntity>> livingRenderer =
+					(LivingEntityRenderer<LivingEntity, EntityModel<LivingEntity>>) render;
+			EntityModel<LivingEntity> entityModel = livingRenderer.getModel();
+
+			if (entityModel instanceof BipedEntityModel) {
+				BipedEntityModel<LivingEntity> bipedModel = (BipedEntityModel<LivingEntity>) entityModel;
+				bipedModel.copyBipedStateTo(model);
+			}
 		}
 	}
 
 	/**
 	 * Translates the rendering context to the center of the player's face
 	 */
-	static void translateToFace(MatrixStack matrices, ModelWithHead model,
-			BipedEntityRenderState state, float headYaw, float headPitch) {
+	static void translateToFace(MatrixStack matrices, PlayerEntityModel<AbstractClientPlayerEntity> model,
+			AbstractClientPlayerEntity player, float headYaw, float headPitch) {
 
-		if (state.isSwimming || state.isGliding) {
-			matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(model.getHead().roll));
+		if (player.isInSwimmingPose() || player.isFallFlying()) {
+			matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(model.head.roll));
 			matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(headYaw));
 			matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-45.0F));
 		} else {
 
-			if (state.isInSneakingPose || state.isInPose(EntityPose.SITTING)) {
+			if (player.isInSneakingPose() && !model.riding) {
 				matrices.translate(0.0F, 0.25F, 0.0F);
 			}
 			matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(headYaw));
@@ -78,10 +79,10 @@ public interface TrinketRenderer {
 	/**
 	 * Translates the rendering context to the center of the player's chest/torso segment
 	 */
-	static void translateToChest(MatrixStack matrices, BipedEntityModel<?> model,
-			BipedEntityRenderState state) {
+	static void translateToChest(MatrixStack matrices, PlayerEntityModel<AbstractClientPlayerEntity> model,
+			AbstractClientPlayerEntity player) {
 
-		if (state.isInSneakingPose && !state.isInPose(EntityPose.SITTING) && !state.isSwimming) {
+		if (player.isInSneakingPose() && !model.riding && !player.isSwimming()) {
 			matrices.translate(0.0F, 0.2F, 0.0F);
 			matrices.multiply(RotationAxis.POSITIVE_X.rotation(model.body.pitch));
 		}
@@ -92,10 +93,10 @@ public interface TrinketRenderer {
 	/**
 	 * Translates the rendering context to the center of the bottom of the player's right arm
 	 */
-	static void translateToRightArm(MatrixStack matrices, BipedEntityModel<?> model,
-			BipedEntityRenderState state) {
+	static void translateToRightArm(MatrixStack matrices, PlayerEntityModel<AbstractClientPlayerEntity> model,
+			AbstractClientPlayerEntity player) {
 
-		if (state.isInSneakingPose && !state.isInPose(EntityPose.SITTING) && !state.isSwimming) {
+		if (player.isInSneakingPose() && !model.riding && !player.isSwimming()) {
 			matrices.translate(0.0F, 0.2F, 0.0F);
 		}
 		matrices.multiply(RotationAxis.POSITIVE_Y.rotation(model.body.yaw));
@@ -109,10 +110,10 @@ public interface TrinketRenderer {
 	/**
 	 * Translates the rendering context to the center of the bottom of the player's left arm
 	 */
-	static void translateToLeftArm(MatrixStack matrices, BipedEntityModel<?> model,
-			BipedEntityRenderState state) {
+	static void translateToLeftArm(MatrixStack matrices, PlayerEntityModel<AbstractClientPlayerEntity> model,
+			AbstractClientPlayerEntity player) {
 
-		if (state.isInSneakingPose && !state.isInPose(EntityPose.SITTING) && !state.isSwimming) {
+		if (player.isInSneakingPose() && !model.riding && !player.isSwimming()) {
 			matrices.translate(0.0F, 0.2F, 0.0F);
 		}
 		matrices.multiply(RotationAxis.POSITIVE_Y.rotation(model.body.yaw));
@@ -126,10 +127,10 @@ public interface TrinketRenderer {
 	/**
 	 * Translates the rendering context to the center of the bottom of the player's right leg
 	 */
-	static void translateToRightLeg(MatrixStack matrices, BipedEntityModel<?> model,
-			BipedEntityRenderState state) {
+	static void translateToRightLeg(MatrixStack matrices, PlayerEntityModel<AbstractClientPlayerEntity> model,
+			AbstractClientPlayerEntity player) {
 
-		if (state.isInSneakingPose && !state.isInPose(EntityPose.SITTING) && !state.isSwimming) {
+		if (player.isInSneakingPose() && !model.riding && !player.isSwimming()) {
 			matrices.translate(0.0F, 0.0F, 0.25F);
 		}
 		matrices.translate(-0.125F, 0.75F, 0.0F);
@@ -142,9 +143,10 @@ public interface TrinketRenderer {
 	/**
 	 * Translates the rendering context to the center of the bottom of the player's left leg
 	 */
-	static void translateToLeftLeg(MatrixStack matrices, BipedEntityModel<?> model,
-			BipedEntityRenderState state) {
-		if (state.isInSneakingPose && !state.isInPose(EntityPose.SITTING) && !state.isSwimming) {
+	static void translateToLeftLeg(MatrixStack matrices, PlayerEntityModel<AbstractClientPlayerEntity> model,
+			AbstractClientPlayerEntity player) {
+
+		if (player.isInSneakingPose() && !model.riding && !player.isSwimming()) {
 			matrices.translate(0.0F, 0.0F, 0.25F);
 		}
 		matrices.translate(0.125F, 0.75F, 0.0F);

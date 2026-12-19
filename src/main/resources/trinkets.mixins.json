@@ -15,16 +15,13 @@
   "client": [
     "accessor.CreativeSlotAccessor",
     "accessor.LivingEntityAccessor",
-    "accessor.RecipeBookScreenAccessor",
     "ClickableWidgetMixin",
     "ClientPlayNetworkHandlerMixin",
     "CreativeInventoryScreenMixin",
     "HandledScreenMixin",
     "InventoryScreenMixin",
     "ItemStackMixin",
-    "LivingEntityRendererMixin",
-    "LivingEntityStateRenderMixin",
-    "RecipeBookScreenMixin"
+    "LivingEntityRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -2,7 +2,6 @@ package dev.emi.trinkets.api;
 
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.Multimap;
-import com.mojang.serialization.Codec;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.attribute.EntityAttributeModifier;
 import net.minecraft.entity.player.PlayerEntity;
@@ -10,16 +9,14 @@ import net.minecraft.inventory.Inventories;
 import net.minecraft.inventory.Inventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
-import net.minecraft.server.world.ServerWorld;
+import net.minecraft.nbt.NbtList;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.collection.DefaultedList;
 
 import java.util.*;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 public class TrinketInventory implements Inventory {
-	private static final Codec<Collection<EntityAttributeModifier>> ENTITY_ATTRIBUTE_MODIFIERS_CODEC = EntityAttributeModifier.CODEC.listOf().xmap(Function.identity(), List::copyOf);
 
 	private final SlotType slotType;
 	private final int baseSize;
@@ -138,7 +135,7 @@ public class TrinketInventory implements Inventory {
 	}
 
 	public void clearModifiers() {
-		java.util.Iterator<Identifier> iter = this.getModifiers().keySet().iterator();
+		Iterator<Identifier> iter = this.getModifiers().keySet().iterator();
 
 		while(iter.hasNext()) {
 			this.removeModifier(iter.next());
@@ -181,9 +178,7 @@ public class TrinketInventory implements Inventory {
 					if (i < newStacks.size()) {
 						newStacks.set(i, stack);
 					} else {
-						if (entity.getEntityWorld() instanceof ServerWorld serverWorld) {
-							entity.dropStack(serverWorld, stack);
-						}
+						entity.dropStack(stack);
 					}
 				}
 
@@ -223,42 +218,83 @@ public class TrinketInventory implements Inventory {
 		});
 	}
 
-	public TrinketSaveData.Metadata toMetadata() {
-		List<EntityAttributeModifier> cachedModifiers = new ArrayList<>();
+	public NbtCompound toTag() {
+		NbtCompound NbtCompound = new NbtCompound();
+		if (!this.persistentModifiers.isEmpty()) {
+			NbtList NbtList = new NbtList();
+			for (EntityAttributeModifier entityAttributeModifier : this.persistentModifiers) {
+				NbtList.add(entityAttributeModifier.toNbt());
+			}
 
+			NbtCompound.put("PersistentModifiers", NbtList);
+		}
 		if (!this.modifiers.isEmpty()) {
+			NbtList NbtList = new NbtList();
 			this.modifiers.forEach((uuid, modifier) -> {
 				if (!this.persistentModifiers.contains(modifier)) {
-					cachedModifiers.add(modifier);
+					NbtList.add(modifier.toNbt());
 				}
 			});
+
+			NbtCompound.put("CachedModifiers", NbtList);
 		}
-		return new TrinketSaveData.Metadata(List.copyOf(this.persistentModifiers), cachedModifiers);
+		return NbtCompound;
 	}
 
-	public void fromMetadata(TrinketSaveData.Metadata tag) {
-		tag.persistentModifiers().forEach(this::addPersistentModifier);
+	public void fromTag(NbtCompound tag) {
+		if (tag.contains("PersistentModifiers", 9)) {
+			NbtList NbtList = tag.getList("PersistentModifiers", 10);
 
-		if (!tag.cachedModifiers().isEmpty()) {
-			for (EntityAttributeModifier modifier : tag.cachedModifiers()) {
-				this.cachedModifiers.add(modifier);
-				this.addModifier(modifier);
+			for(int i = 0; i < NbtList.size(); ++i) {
+				EntityAttributeModifier entityAttributeModifier = EntityAttributeModifier.fromNbt(NbtList.getCompound(i));
+				if (entityAttributeModifier != null) {
+					this.addPersistentModifier(entityAttributeModifier);
+				}
+			}
+		}
+
+		if (tag.contains("CachedModifiers", 9)) {
+			NbtList NbtList = tag.getList("CachedModifiers", 10);
+
+			for (int i = 0; i < NbtList.size(); ++i) {
+				EntityAttributeModifier entityAttributeModifier = EntityAttributeModifier.fromNbt(NbtList.getCompound(i));
+				if (entityAttributeModifier != null) {
+					this.cachedModifiers.add(entityAttributeModifier);
+					this.addModifier(entityAttributeModifier);
+				}
 			}
 
 			this.update();
 		}
 	}
 
-	public TrinketSaveData.Metadata getSyncMetadata() {
-		return new TrinketSaveData.Metadata(List.copyOf(this.modifiers.values()), List.of());
+	public NbtCompound getSyncTag() {
+		NbtCompound NbtCompound = new NbtCompound();
+		if (!this.modifiers.isEmpty()) {
+			NbtList NbtList = new NbtList();
+			for (Map.Entry<Identifier, EntityAttributeModifier> modifier : this.modifiers.entrySet()) {
+				NbtList.add(modifier.getValue().toNbt());
+			}
+
+			NbtCompound.put("Modifiers", NbtList);
+		}
+		return NbtCompound;
 	}
 
-	public void applySyncMetadata(TrinketSaveData.Metadata metadata) {
+	public void applySyncTag(NbtCompound tag) {
 		this.modifiers.clear();
 		this.persistentModifiers.clear();
 		this.modifiersByOperation.clear();
+		if (tag.contains("Modifiers", 9)) {
+			NbtList NbtList = tag.getList("Modifiers", 10);
 
-		metadata.persistentModifiers().forEach(this::addModifier);
+			for (int i = 0; i < NbtList.size(); ++i) {
+				EntityAttributeModifier entityAttributeModifier = EntityAttributeModifier.fromNbt(NbtList.getCompound(i));
+				if (entityAttributeModifier != null) {
+					this.addModifier(entityAttributeModifier);
+				}
+			}
+		}
 		this.markUpdate();
 		this.update();
 	}
